@@ -1,24 +1,36 @@
-use std::process::Command;
+use evdev::{Device, EventSummary, KeyCode};
 
-fn main() {
-    run_antimicrox_command();
-    std::thread::sleep(std::time::Duration::from_secs(5));
-    kill_antimicrox_command();
-}
+fn main() -> std::io::Result<()> {
+    let Some(path) = std::env::args().nth(1) else {
+        // no argument: list everything that looks like a keyboard
+        for (path, dev) in evdev::enumerate() {
+            let is_kbd = dev
+                .supported_keys()
+                .is_some_and(|k| k.contains(KeyCode::KEY_A));
+            if is_kbd {
+                println!("{}  {}", path.display(), dev.name().unwrap_or("?"));
+            }
+        }
+        return Ok(());
+    };
 
-fn run_antimicrox_command() {
-    let mut command = Command::new("antimicrox");
+    let mut device = Device::open(path)?;
+    println!("Press keys, Esc to quit");
 
-    if let Ok(child) = command.args(["--hidden"]).spawn() {
-        std::fs::write("playground/antimicrox.pid", child.id().to_string()).unwrap();
-        println!("Process started with pid: {}", child.id())
-    } else {
-        println!("Process did not start")
+    loop {
+        for event in device.fetch_events()? {
+            if let EventSummary::Key(_, key, value) = event.destructure() {
+                let state = match value {
+                    0 => "released",
+                    1 => "pressed",
+                    _ => "repeat",
+                };
+                println!("{key:?} {state}");
+
+                if key == KeyCode::KEY_ESC && value == 1 {
+                    return Ok(());
+                }
+            }
+        }
     }
-}
-
-fn kill_antimicrox_command() {
-    let mut command = Command::new("kill");
-    let pid = std::fs::read_to_string("playground/antimicrox.pid").unwrap();
-    command.args([pid]).spawn().unwrap();
 }
