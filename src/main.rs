@@ -1,7 +1,6 @@
 use serde::Deserialize;
-use std::{fs};
+use std::{fs, collections::HashMap};
 
-// sneaky commit for my green github
 #[derive(Deserialize, Debug)]
 #[serde(rename = "controller_mappings")]
 struct ControllerMapping {
@@ -14,7 +13,24 @@ struct ControllerMapping {
 #[serde(rename = "group")]
 struct Group {
     id: u8,
-    mode: String
+    mode: String,
+    inputs: HashMap<String, Input>
+}
+
+#[derive(Deserialize, Debug)]
+struct Input {
+    activators: HashMap<String, Activator>,
+}
+
+#[derive(Deserialize, Debug)]
+struct Activator {
+    bindings: Bindings,
+}
+
+#[derive(Deserialize, Debug)]
+struct Bindings {
+    #[serde(rename = "binding", default)]
+    binding: Vec<String>,
 }
 
 fn main() {
@@ -22,6 +38,12 @@ fn main() {
     let test_mapping: ControllerMapping = keyvalues_serde::from_str(&vdf_text).unwrap();
     println!("version: {}", test_mapping.version);
     for group in test_mapping.groups {
-        println!("group id: {} group mode: {}", group.id, group.mode);
+        for (input_name, input) in &group.inputs {
+            if let Some(full_press) = input.activators.get("Full_Press") {
+                for raw_binding in &full_press.bindings.binding {
+                    println!("{input_name}: {raw_binding}");
+                }
+            }
+        }
     }
 }
